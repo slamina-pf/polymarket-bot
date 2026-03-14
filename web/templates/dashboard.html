@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polymarket Copy Bot — Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <style>
+    body { background: #0d1117; color: #e6edf3; font-family: 'Segoe UI', sans-serif; }
+    .card { background: #161b22; border: 1px solid #30363d; }
+    .card-header { background: #1c2128; border-bottom: 1px solid #30363d; font-weight: 600; }
+    .stat-card { border-radius: 12px; }
+    .stat-value { font-size: 2rem; font-weight: 700; }
+    .stat-label { font-size: .8rem; color: #8b949e; text-transform: uppercase; letter-spacing: .05em; }
+    .badge-active   { background: #1f6feb33; color: #58a6ff; }
+    .badge-won      { background: #1a7f3733; color: #3fb950; }
+    .badge-lost     { background: #7d000033; color: #f85149; }
+    .badge-cancelled{ background: #30363d;   color: #8b949e; }
+    .badge-position_closed { background: #6e400033; color: #d29922; }
+    .pnl-pos { color: #3fb950; }
+    .pnl-neg { color: #f85149; }
+    .pnl-zero{ color: #8b949e; }
+    table { font-size: .87rem; }
+    th { color: #8b949e; font-weight: 500; border-color: #30363d !important; }
+    td { border-color: #21262d !important; vertical-align: middle; }
+    tr:hover td { background: #1c2128 !important; }
+    .sim-banner { background: #7d450033; border: 1px solid #d2992266; border-radius: 8px;
+                  padding: .5rem 1rem; font-size: .85rem; color: #d29922; }
+    .nav-tabs .nav-link { color: #8b949e; border-color: transparent; }
+    .nav-tabs .nav-link.active { background: #161b22; color: #e6edf3; border-color: #30363d #30363d #161b22; }
+    .status-dot { width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px; }
+    .dot-running{ background:#3fb950; box-shadow:0 0 6px #3fb950; }
+    .dot-stopped{ background:#f85149; }
+    .dot-error  { background:#d29922; }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #0d1117; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+    .table-responsive { max-height: 480px; overflow-y: auto; }
+    .badge-blacklisted { background: #7d000033; color: #f85149; }
+    .badge-private     { background: #30363d;   color: #8b949e; }
+    .badge-ok          { background: #1a7f3733; color: #3fb950; }
+    .winrate-high { color: #3fb950; font-weight: 600; }
+    .winrate-mid  { color: #d29922; font-weight: 600; }
+    .winrate-low  { color: #f85149; font-weight: 600; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: #e6edf3; }
+    th.sort-asc::after  { content: ' ▲'; font-size:.7rem; }
+    th.sort-desc::after { content: ' ▼'; font-size:.7rem; }
+  </style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar px-4 py-2" style="background:#161b22;border-bottom:1px solid #30363d;">
+  <span class="navbar-brand fw-bold" style="color:#58a6ff;">
+    <i class="bi bi-robot me-2"></i>Polymarket Copy Bot
+  </span>
+  <div class="d-flex align-items-center gap-3">
+    <span id="sim-tag"></span>
+    <span id="bot-status-badge" class="badge bg-secondary">Loading…</span>
+    <span id="last-run" class="text-muted" style="font-size:.8rem;"></span>
+    <button class="btn btn-sm btn-outline-primary" onclick="forceCycle()">
+      <i class="bi bi-arrow-clockwise me-1"></i>Run Now
+    </button>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-3">
+
+  <!-- Stat Cards -->
+  <div class="row g-3 mb-4" id="stat-cards">
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-wallet2 me-1"></i>Wallet</div>
+        <div class="stat-value text-info" id="s-wallet">—</div>
+        <div class="text-muted" style="font-size:.78rem;" id="s-wallet-init"></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-graph-up me-1"></i>Total P&L</div>
+        <div class="stat-value" id="s-total-pnl">—</div>
+        <div id="s-return-pct" style="font-size:.8rem;"></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-activity me-1"></i>Active Trades</div>
+        <div class="stat-value text-warning" id="s-active">—</div>
+        <div id="s-max" class="text-muted" style="font-size:.78rem;"></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card p-3">
+        <div class="stat-label"><i class="bi bi-bar-chart me-1"></i>Win Rate</div>
+        <div class="stat-value" id="s-winrate">—</div>
+        <div id="s-wl" class="text-muted" style="font-size:.78rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sub-stats row -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card p-3">
+        <div class="stat-label">Realized P&L</div>
+        <div class="fw-bold fs-5" id="s-realized">—</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card p-3">
+        <div class="stat-label">Unrealized P&L</div>
+        <div class="fw-bold fs-5" id="s-unrealized">—</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card p-3">
+        <div class="stat-label">Wins / Losses</div>
+        <div class="fw-bold fs-5">
+          <span class="pnl-pos" id="s-wins">—</span>
+          <span class="text-muted"> / </span>
+          <span class="pnl-neg" id="s-losses">—</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card p-3">
+        <div class="stat-label">Total Trades</div>
+        <div class="fw-bold fs-5" id="s-total">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <ul class="nav nav-tabs mb-3" id="mainTab">
+    <li class="nav-item">
+      <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-active">
+        <i class="bi bi-activity me-1"></i>Active Trades
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-history">
+        <i class="bi bi-clock-history me-1"></i>History
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-leaderboard">
+        <i class="bi bi-trophy me-1"></i>Leaderboard
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-trader-intel">
+        <i class="bi bi-person-lines-fill me-1"></i>Trader Intel
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content">
+
+    <!-- Active Trades -->
+    <div class="tab-pane fade show active" id="tab-active">
+      <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Active Positions</span>
+          <span id="active-count" class="badge" style="background:#1f6feb33;color:#58a6ff;">0</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-dark table-hover mb-0">
+            <thead>
+              <tr>
+                <th>#</th><th>Market</th><th>Outcome</th><th>Copied From</th>
+                <th>Entry</th><th>Current</th><th>Size</th><th>Unrealized P&L</th>
+                <th>Opened</th>
+              </tr>
+            </thead>
+            <tbody id="active-tbody">
+              <tr><td colspan="9" class="text-center text-muted py-4">No active trades</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="tab-pane fade" id="tab-history">
+      <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span>Trade History</span>
+          <div>
+            <select class="form-select form-select-sm d-inline-block w-auto" style="background:#0d1117;color:#e6edf3;border-color:#30363d;" id="history-filter" onchange="loadHistory()">
+              <option value="all">All</option>
+              <option value="won">Won</option>
+              <option value="lost">Lost</option>
+              <option value="position_closed">Closed by source</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-dark table-hover mb-0">
+            <thead>
+              <tr>
+                <th>#</th><th>Market</th><th>Outcome</th><th>Copied From</th>
+                <th>Entry</th><th>Exit</th><th>Size</th><th>P&L</th>
+                <th>Status</th><th>Closed</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody">
+              <tr><td colspan="10" class="text-center text-muted py-4">No history</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Leaderboard -->
+    <div class="tab-pane fade" id="tab-leaderboard">
+      <div class="card">
+        <div class="card-header">Followed Traders (Top 10)</div>
+        <div class="table-responsive">
+          <table class="table table-dark table-hover mb-0">
+            <thead>
+              <tr><th>Rank</th><th>Name</th><th>Address</th><th>All-Time Profit</th><th>Volume</th></tr>
+            </thead>
+            <tbody id="lb-tbody">
+              <tr><td colspan="5" class="text-center text-muted py-4">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trader Intel -->
+    <div class="tab-pane fade" id="tab-trader-intel">
+      <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><i class="bi bi-person-lines-fill me-2"></i>Top 50 Traders — Last 90 Days (Polymarket History)</span>
+          <div class="d-flex align-items-center gap-2">
+            <span class="text-muted" style="font-size:.78rem;" id="intel-last-updated"></span>
+            <span id="intel-bl-count" class="badge badge-blacklisted" style="display:none;"></span>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-dark table-hover mb-0">
+            <thead>
+              <tr>
+                <th class="sortable" data-col="rank_pos" data-type="num">Rank</th>
+                <th class="sortable" data-col="name" data-type="str">Trader</th>
+                <th class="sortable" data-col="total_trades" data-type="num">Closed (90d)</th>
+                <th class="sortable" data-col="wins" data-type="num">Won</th>
+                <th class="sortable" data-col="losses" data-type="num">Lost</th>
+                <th class="sortable sort-desc" data-col="win_rate" data-type="num">Win Rate</th>
+                <th class="sortable" data-col="realized_pnl" data-type="num">Realized PnL (90d)</th>
+                <th class="sortable" data-col="avg_entry" data-type="num">Avg Entry</th>
+                <th class="sortable" data-col="alltime_profit" data-type="num">All-Time Profit</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="intel-tbody">
+              <tr><td colspan="10" class="text-center text-muted py-4">
+                <span class="spinner-border spinner-border-sm me-2"></span>Loading trader history…
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /tab-content -->
+</div><!-- /container -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+const fmt = (n, dec=2) => n == null ? '—' : Number(n).toFixed(dec);
+const fmtUSD = n => n == null ? '—' : '$' + fmt(n);
+const fmtPct = n => n == null ? '—' : fmt(n) + '%';
+
+function pnlClass(v) {
+  if (v == null) return 'pnl-zero';
+  return v > 0 ? 'pnl-pos' : v < 0 ? 'pnl-neg' : 'pnl-zero';
+}
+function pnlSign(v) {
+  if (v == null || v === 0) return '';
+  return v > 0 ? '+' : '';
+}
+
+function statusBadge(s) {
+  const cls = {
+    active:'badge-active', won:'badge-won', lost:'badge-lost',
+    cancelled:'badge-cancelled', position_closed:'badge-position_closed'
+  };
+  const label = {
+    active:'Active', won:'Won', lost:'Lost',
+    cancelled:'Cancelled', position_closed:'Src Closed'
+  };
+  return `<span class="badge ${cls[s]||'badge-cancelled'}">${label[s]||s}</span>`;
+}
+
+function shortAddr(addr) {
+  if (!addr || addr.length < 12) return addr || '—';
+  return addr.slice(0,6)+'…'+addr.slice(-4);
+}
+
+function timeAgo(isoStr) {
+  if (!isoStr) return '—';
+  const diff = (Date.now() - new Date(isoStr+'Z').getTime()) / 1000;
+  if (diff < 60) return Math.round(diff)+'s ago';
+  if (diff < 3600) return Math.round(diff/60)+'m ago';
+  if (diff < 86400) return Math.round(diff/3600)+'h ago';
+  return Math.round(diff/86400)+'d ago';
+}
+
+function fmtDate(isoStr) {
+  if (!isoStr) return '—';
+  return new Date(isoStr+'Z').toLocaleString();
+}
+
+// ---------------------------------------------------------------------------
+// Stats
+// ---------------------------------------------------------------------------
+async function loadStats() {
+  const r = await fetch('/api/stats');
+  const s = await r.json();
+
+  document.getElementById('s-wallet').textContent = fmtUSD(s.wallet_balance);
+  document.getElementById('s-wallet-init').textContent = 'Initial: ' + fmtUSD(s.initial_balance);
+
+  const pnl = s.total_pnl;
+  const pnlEl = document.getElementById('s-total-pnl');
+  pnlEl.textContent = pnlSign(pnl) + fmtUSD(pnl);
+  pnlEl.className = 'stat-value ' + pnlClass(pnl);
+
+  const pctEl = document.getElementById('s-return-pct');
+  pctEl.textContent = pnlSign(s.total_return_pct) + fmtPct(s.total_return_pct);
+  pctEl.className = pnlClass(s.total_return_pct);
+
+  document.getElementById('s-active').textContent = s.active_trades;
+  document.getElementById('s-max').textContent = `Max: ${s.max_active_trades}`;
+
+  const closed = s.won_trades + s.lost_trades;
+  const wr = closed > 0 ? ((s.won_trades / closed) * 100).toFixed(1) + '%' : '—';
+  const wrEl = document.getElementById('s-winrate');
+  wrEl.textContent = wr;
+
+  document.getElementById('s-wl').textContent = `${s.won_trades}W / ${s.lost_trades}L`;
+
+  const relEl = document.getElementById('s-realized');
+  relEl.textContent = pnlSign(s.realized_pnl) + fmtUSD(s.realized_pnl);
+  relEl.className = 'fw-bold fs-5 ' + pnlClass(s.realized_pnl);
+
+  const unrelEl = document.getElementById('s-unrealized');
+  unrelEl.textContent = pnlSign(s.unrealized_pnl) + fmtUSD(s.unrealized_pnl);
+  unrelEl.className = 'fw-bold fs-5 ' + pnlClass(s.unrealized_pnl);
+
+  document.getElementById('s-wins').textContent = s.won_trades;
+  document.getElementById('s-losses').textContent = s.lost_trades;
+  document.getElementById('s-total').textContent = s.total_trades;
+
+  // Sim tag
+  const simEl = document.getElementById('sim-tag');
+  if (s.simulation_mode) {
+    simEl.innerHTML = '<span class="badge" style="background:#d2992233;color:#d29922;">SIMULATION MODE</span>';
+  } else {
+    simEl.innerHTML = '<span class="badge" style="background:#3fb95033;color:#3fb950;">LIVE MODE</span>';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Active trades
+// ---------------------------------------------------------------------------
+async function loadActiveTrades() {
+  const r = await fetch('/api/trades?status=active');
+  const trades = await r.json();
+
+  document.getElementById('active-count').textContent = trades.length;
+
+  const tbody = document.getElementById('active-tbody');
+  if (!trades.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No active trades</td></tr>';
+    return;
+  }
+  tbody.innerHTML = trades.map(t => {
+    const pnl = t.pnl || 0;
+    const move = t.current_price && t.entry_price
+      ? ((t.current_price - t.entry_price) / t.entry_price * 100).toFixed(1) + '%'
+      : '—';
+    return `<tr>
+      <td class="text-muted">#${t.id}</td>
+      <td title="${t.market_title}">${t.market_title.slice(0,45)}${t.market_title.length>45?'…':''}</td>
+      <td><span class="badge ${t.outcome==='Yes'?'badge-won':'badge-lost'}">${t.outcome}</span></td>
+      <td title="${t.source_user}">${t.source_user_name||shortAddr(t.source_user)}</td>
+      <td>${fmtPct(t.entry_price*100)}</td>
+      <td>${t.current_price ? fmtPct(t.current_price*100) : '—'}
+          <small class="${pnlClass(t.current_price-t.entry_price)}">(${move})</small></td>
+      <td>$${fmt(t.size_usdc)}</td>
+      <td class="${pnlClass(pnl)} fw-bold">${pnlSign(pnl)}$${fmt(pnl)}</td>
+      <td class="text-muted">${timeAgo(t.created_at)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+async function loadHistory() {
+  const filter = document.getElementById('history-filter').value;
+  const r = await fetch('/api/trades?status=' + filter);
+  const trades = (await r.json()).filter(t => t.status !== 'active');
+
+  const tbody = document.getElementById('history-tbody');
+  if (!trades.length) {
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No history</td></tr>';
+    return;
+  }
+  tbody.innerHTML = trades.map(t => {
+    const pnl = t.pnl || 0;
+    return `<tr>
+      <td class="text-muted">#${t.id}</td>
+      <td title="${t.market_title}">${t.market_title.slice(0,40)}${t.market_title.length>40?'…':''}</td>
+      <td><span class="badge ${t.outcome==='Yes'?'badge-won':'badge-lost'}">${t.outcome}</span></td>
+      <td title="${t.source_user}">${t.source_user_name||shortAddr(t.source_user)}</td>
+      <td>${fmtPct(t.entry_price*100)}</td>
+      <td>${t.current_price ? fmtPct(t.current_price*100) : '—'}</td>
+      <td>$${fmt(t.size_usdc)}</td>
+      <td class="${pnlClass(pnl)} fw-bold">${pnlSign(pnl)}$${fmt(pnl)}</td>
+      <td>${statusBadge(t.status)}</td>
+      <td class="text-muted">${timeAgo(t.resolved_at)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Leaderboard
+// ---------------------------------------------------------------------------
+async function loadLeaderboard() {
+  const r = await fetch('/api/leaderboard');
+  const users = await r.json();
+  const tbody = document.getElementById('lb-tbody');
+  if (!users.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No data yet (run the bot first)</td></tr>';
+    return;
+  }
+  tbody.innerHTML = users.map(u => `<tr>
+    <td>#${u.rank_pos||'?'}</td>
+    <td>${u.name||'Unknown'}</td>
+    <td class="text-muted" style="font-family:monospace;">${shortAddr(u.address)}</td>
+    <td class="pnl-pos fw-bold">$${fmt(u.profit)}</td>
+    <td class="text-muted">$${fmt(u.volume)}</td>
+  </tr>`).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Bot status
+// ---------------------------------------------------------------------------
+async function loadBotStatus() {
+  try {
+    const r = await fetch('/api/bot_status');
+    const s = await r.json();
+    const el = document.getElementById('bot-status-badge');
+    const lrEl = document.getElementById('last-run');
+    const dotClass = s.status.includes('running') ? 'dot-running'
+                   : s.status.includes('error')   ? 'dot-error' : 'dot-stopped';
+    el.innerHTML = `<span class="status-dot ${dotClass}"></span>${s.status}`;
+    el.className = 'badge ' + (s.status.includes('running') ? 'bg-success' : s.status.includes('error') ? 'bg-warning text-dark' : 'bg-secondary');
+    lrEl.textContent = s.last_run ? 'Last run: ' + timeAgo(s.last_run.replace('T',' ').split('.')[0]) : '';
+    if (s.last_error) lrEl.textContent += ' | Error: ' + s.last_error.slice(0,60);
+  } catch(e) {}
+}
+
+// ---------------------------------------------------------------------------
+// Force cycle
+// ---------------------------------------------------------------------------
+async function forceCycle() {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Running…';
+  try {
+    await fetch('/api/force_run', {method:'POST'});
+    setTimeout(() => { loadAll(); btn.disabled=false; btn.innerHTML='<i class="bi bi-arrow-clockwise me-1"></i>Run Now'; }, 3000);
+  } catch(e) {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-arrow-clockwise me-1"></i>Run Now';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Load all & auto-refresh
+// ---------------------------------------------------------------------------
+function loadAll() {
+  loadStats();
+  loadActiveTrades();
+  loadLeaderboard();
+  loadBotStatus();
+}
+
+// ---------------------------------------------------------------------------
+// Trader Intel (sortable)
+// ---------------------------------------------------------------------------
+let intelData = [];
+let intelSort = { col: 'win_rate', dir: 'desc' };
+
+function renderIntelTable() {
+  const tbody = document.getElementById('intel-tbody');
+  const data  = [...intelData];
+
+  // Sort: private/no-data always last
+  data.sort((a, b) => {
+    const aBottom = a.is_private || !a.total_trades;
+    const bBottom = b.is_private || !b.total_trades;
+    if (aBottom !== bBottom) return aBottom ? 1 : -1;
+
+    const col = intelSort.col;
+    const av = a[col], bv = b[col];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    const cmp = intelSort.type === 'str'
+      ? String(av).localeCompare(String(bv))
+      : Number(av) - Number(bv);
+    return intelSort.dir === 'asc' ? cmp : -cmp;
+  });
+
+  // Update header arrows
+  document.querySelectorAll('#tab-trader-intel th.sortable').forEach(th => {
+    th.classList.remove('sort-asc', 'sort-desc');
+    if (th.dataset.col === intelSort.col)
+      th.classList.add(intelSort.dir === 'asc' ? 'sort-asc' : 'sort-desc');
+  });
+
+  tbody.innerHTML = data.map(t => {
+    const wr = t.win_rate;
+    const wrClass = wr == null ? 'text-muted' : wr >= 55 ? 'winrate-high' : wr >= 45 ? 'winrate-mid' : 'winrate-low';
+    const wrText  = wr != null ? wr.toFixed(1) + '%' : '—';
+    const pnl     = t.realized_pnl;
+
+    const statusBadge = t.is_private
+      ? `<span class="badge badge-private"><i class="bi bi-eye-slash me-1"></i>Private</span>`
+      : t.is_blacklisted
+      ? `<span class="badge badge-blacklisted" title="${t.bl_reason || ''}"><i class="bi bi-slash-circle me-1"></i>Blacklisted</span>`
+      : `<span class="badge badge-ok"><i class="bi bi-check-circle me-1"></i>Active</span>`;
+
+    const blUntil = t.is_blacklisted && t.blocked_until
+      ? `<br><small class="text-muted">Until ${new Date(t.blocked_until + 'Z').toLocaleDateString()}</small>` : '';
+
+    const noData = t.is_private || !t.total_trades;
+    const noDataCell = `<span class="text-muted" style="font-size:.8rem;">${t.is_private ? 'private' : 'no closed trades'}</span>`;
+
+    return `<tr class="${(t.is_blacklisted || t.is_private) ? 'opacity-50' : ''}">
+      <td class="text-muted">#${t.rank_pos || '?'}</td>
+      <td><strong>${t.name || '—'}</strong></td>
+      <td>${noData ? noDataCell : t.total_trades}</td>
+      <td>${noData ? '—' : `<span class="pnl-pos">${t.wins || 0}</span>`}</td>
+      <td>${noData ? '—' : `<span class="pnl-neg">${t.losses || 0}</span>`}</td>
+      <td>${noData ? '—' : `<span class="${wrClass}">${wrText}</span>`}</td>
+      <td>${noData ? '—' : `<span class="${pnlClass(pnl)} fw-bold">${pnl != null ? (pnl >= 0 ? '+' : '') + '$' + fmt(pnl) : '—'}</span>`}</td>
+      <td class="text-muted">${noData ? '—' : (t.avg_entry != null ? (t.avg_entry * 100).toFixed(1) + '%' : '—')}</td>
+      <td class="pnl-pos">$${fmt(t.alltime_profit)}</td>
+      <td>${statusBadge}${blUntil}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function loadTraderIntel() {
+  const r = await fetch('/api/trader_stats');
+  intelData = await r.json();
+  const tbody = document.getElementById('intel-tbody');
+
+  if (!intelData.length) {
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No data yet — waiting for first history fetch</td></tr>';
+    return;
+  }
+
+  const blacklisted = intelData.filter(t => t.is_blacklisted).length;
+  const blBadge = document.getElementById('intel-bl-count');
+  blBadge.textContent = blacklisted + ' blacklisted';
+  blBadge.style.display = blacklisted > 0 ? '' : 'none';
+  document.getElementById('intel-last-updated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+
+  renderIntelTable();
+}
+
+// Column header click → sort
+document.querySelectorAll('#tab-trader-intel th.sortable').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (intelSort.col === col) {
+      intelSort.dir = intelSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      intelSort.col  = col;
+      intelSort.type = th.dataset.type;
+      intelSort.dir  = th.dataset.type === 'str' ? 'asc' : 'desc';
+    }
+    renderIntelTable();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Load history only when tab is active
+// ---------------------------------------------------------------------------
+document.querySelector('[data-bs-target="#tab-history"]').addEventListener('shown.bs.tab', loadHistory);
+document.querySelector('[data-bs-target="#tab-trader-intel"]').addEventListener('shown.bs.tab', loadTraderIntel);
+
+loadAll();
+setInterval(loadAll, 30000);  // auto-refresh every 30s
+</script>
+</body>
+</html>
